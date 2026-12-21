@@ -8,7 +8,7 @@ android {
     namespace = "com.johan.liberty"
     compileSdk = 34
     defaultConfig {
-        applicationId = "com.johan.liberty"
+        applicationId = "com.johan.liberty2"
         minSdk = 26
         targetSdk = 34
         versionCode = 1
