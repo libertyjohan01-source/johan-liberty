@@ -1,10 +1,17 @@
 package com.johan.liberty
 
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
 import android.os.Bundle
+import android.speech.RecognitionListener
+import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -48,24 +55,35 @@ private val Cyan = Color(0xFFFF2E4D)
 class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     private var tts: TextToSpeech? = null
     private var ttsReady = false
+    private var recognizer: SpeechRecognizer? = null
+    private var status by mutableStateOf("Mic dabao aur bolo.")
+    private var heard by mutableStateOf("")
+
+    private val permissionLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            if (granted) beginListening() else status = "Mic ki ijazat chahiye."
+        }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         tts = TextToSpeech(this, this)
         setContent {
             App(
+                status = status,
+                heard = heard,
                 onSpeak = { speak(it) },
-                onStop = { tts?.stop() }
+                onStop = { tts?.stop() },
+                onMic = { startVoice() }
             )
         }
     }
 
-    override fun onInit(status: Int) {
-        if (status == TextToSpeech.SUCCESS) {
+    override fun onInit(state: Int) {
+        if (state == TextToSpeech.SUCCESS) {
             val r = tts?.setLanguage(Locale("en", "IN")) ?: TextToSpeech.LANG_NOT_SUPPORTED
             ttsReady = r != TextToSpeech.LANG_MISSING_DATA && r != TextToSpeech.LANG_NOT_SUPPORTED
-            tts?.setSpeechRate(0.9f)
-            tts?.setPitch(0.85f)
+            tts?.setSpeechRate(0.85f)
+            tts?.setPitch(0.7f)
         }
     }
 
@@ -75,7 +93,63 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         }
     }
 
+    private fun startVoice() {
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+            beginListening()
+        } else {
+            permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+        }
+    }
+
+    private fun beginListening() {
+        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+            status = "Is phone par speech recognition nahi mila."
+            return
+        }
+        tts?.stop()
+        recognizer?.destroy()
+        val r = SpeechRecognizer.createSpeechRecognizer(this)
+        recognizer = r
+        r.setRecognitionListener(object : RecognitionListener {
+            override fun onReadyForSpeech(params: Bundle?) {
+                status = "Bolo. Main sun raha hoon."
+            }
+            override fun onBeginningOfSpeech() {}
+            override fun onRmsChanged(rmsdB: Float) {}
+            override fun onBufferReceived(buffer: ByteArray?) {}
+            override fun onEndOfSpeech() {
+                status = "Samajh raha hoon..."
+            }
+            override fun onError(error: Int) {
+                status = "Sunai nahi diya. Dobara try karo. (code $error)"
+            }
+            override fun onResults(results: Bundle?) {
+                val text = results
+                    ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                    ?.firstOrNull()
+                if (text == null) {
+                    status = "Kuch samajh nahi aaya."
+                    return
+                }
+                heard = text
+                val reply = handleCommand(this@MainActivity, text)
+                status = reply
+                speak(reply)
+            }
+            override fun onPartialResults(partialResults: Bundle?) {}
+            override fun onEvent(eventType: Int, params: Bundle?) {}
+        })
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "en-IN")
+            putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
+            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+        }
+        r.startListening(intent)
+    }
+
     override fun onDestroy() {
+        recognizer?.destroy()
         tts?.stop()
         tts?.shutdown()
         super.onDestroy()
@@ -83,7 +157,13 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
 }
 
 @Composable
-fun App(onSpeak: (String) -> Unit, onStop: () -> Unit) {
+fun App(
+    status: String,
+    heard: String,
+    onSpeak: (String) -> Unit,
+    onStop: () -> Unit,
+    onMic: () -> Unit
+) {
     var selected by remember { mutableStateOf<Lesson?>(null) }
     var quizOpen by remember { mutableStateOf(false) }
     BackHandler(enabled = selected != null || quizOpen) {
@@ -105,15 +185,24 @@ fun App(onSpeak: (String) -> Unit, onStop: () -> Unit) {
                 }
             )
             else -> HomeScreen(
+                status = status,
+                heard = heard,
                 onOpen = { selected = it },
-                onQuiz = { quizOpen = true }
+                onQuiz = { quizOpen = true },
+                onMic = onMic
             )
         }
     }
 }
 
 @Composable
-fun HomeScreen(onOpen: (Lesson) -> Unit, onQuiz: () -> Unit) {
+fun HomeScreen(
+    status: String,
+    heard: String,
+    onOpen: (Lesson) -> Unit,
+    onQuiz: () -> Unit,
+    onMic: () -> Unit
+) {
     var query by remember { mutableStateOf("") }
     val day = Calendar.getInstance().get(Calendar.DAY_OF_YEAR)
     val fact = facts[day % facts.size]
@@ -130,7 +219,36 @@ fun HomeScreen(onOpen: (Lesson) -> Unit, onQuiz: () -> Unit) {
         item {
             Column {
                 Text("JOHAN LIBERTY", color = Cyan, fontSize = 26.sp, fontWeight = FontWeight.Bold)
-                Text("Haan, bolo, main sun raha hoon. Aaj kya seekhna hai?", color = Color.White, fontSize = 15.sp)
+                Text("Bolo. Main sun raha hoon.", color = Color.White, fontSize = 15.sp)
+            }
+        }
+        item {
+            Button(
+                onClick = onMic,
+                modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.buttonColors(containerColor = Cyan, contentColor = Navy)
+            ) {
+                Text("Johan se bolo (mic)", fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+        item {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = CardBg)
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    if (heard.isNotEmpty()) {
+                        Text("Suna: $heard", color = Color.Gray, fontSize = 13.sp)
+                        Spacer(modifier = Modifier.height(6.dp))
+                    }
+                    Text(status, color = Color.White, fontSize = 15.sp, lineHeight = 22.sp)
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        "Try: open WhatsApp, play music, next, volume up, time, explain halo effect",
+                        color = Cyan,
+                        fontSize = 13.sp
+                    )
+                }
             }
         }
         item {
@@ -257,7 +375,7 @@ fun QuizScreen(onBack: () -> Unit) {
             Text("Wapas")
         }
         if (finished) {
-            Text("Quiz khatam!", color = Cyan, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+            Text("Quiz khatam.", color = Cyan, fontSize = 24.sp, fontWeight = FontWeight.Bold)
             Text("Aapka score: $score / ${questions.size}", color = Color.White, fontSize = 20.sp)
             Button(
                 onClick = {
@@ -291,7 +409,12 @@ fun QuizScreen(onBack: () -> Unit) {
                 }
             }
             if (picked != null) {
-                Section("Samjho", q.explain)
+                val verdict = if (picked == q.answer) {
+                    "Sahi. Par jawab se zyada zaroori hai ki tumne socha kaise."
+                } else {
+                    "Galat. Koi baat nahi. Galti mein bhi pattern dikhta hai."
+                }
+                Section("Johan", verdict + "\n\n" + q.explain)
                 Button(
                     onClick = {
                         index++
