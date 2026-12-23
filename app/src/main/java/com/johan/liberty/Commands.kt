@@ -2,7 +2,6 @@ package com.johan.liberty
 
 import android.Manifest
 import android.app.Activity
-import android.app.SearchManager
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -10,38 +9,46 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.AudioManager
 import android.net.Uri
+import android.os.Handler
+import android.os.Looper
 import android.provider.ContactsContract
-import android.provider.MediaStore
 import android.view.KeyEvent
+import android.widget.Toast
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
+
+private const val AUDIOMACK = "com.audiomack"
+
+private val numberedSong = Regex(
+    "(\\d+)\\s*(?:number|no|nambar|numbar)\\b|\\b(?:number|no)\\s*(\\d+)"
+)
 
 private fun has(text: String, vararg words: String): Boolean = words.any { text.contains(it) }
 
 fun handleCommand(context: Context, raw: String): String {
     val text = raw.lowercase(Locale.ROOT).replace("-", " ").trim()
     val openWords = has(text, "open", "launch", "kholo", "khol")
+    val musicWord = has(text, "music", "gaana", "gana", "song", "audiomack")
+    val isPause = has(text, "pause", "rok do", "ruk jao", "ruko") ||
+        (has(text, "stop", "band", "bandh") && musicWord)
     return when {
         text.contains("whatsapp") && !openWords &&
             Regex("whatsapp\\s+\\S+").containsMatchIn(text) -> whatsapp(context, text)
         text.contains("instagram") && has(text, "message", "msg") -> instagramMessage(context, text)
         Regex("\\bcall\\b").containsMatchIn(text) -> callContact(context, text)
-        has(text, "pause", "stop music", "ruk jao") -> {
-            mediaKey(context, KeyEvent.KEYCODE_MEDIA_PAUSE)
-            "Roka."
+        musicWord && numberedSong.containsMatchIn(text) -> {
+            val n = numberedSong.find(text)?.groupValues?.drop(1)?.firstOrNull { it.isNotEmpty() }
+            "$n number wala gaana chunna abhi supported nahi hai. Audiomack mein khud chuno. " +
+                "Iske liye aage Accessibility ka experiment karna padega."
         }
-        has(text, "next", "agla gaana", "skip") -> {
-            mediaKey(context, KeyEvent.KEYCODE_MEDIA_NEXT)
-            "Agla."
-        }
-        has(text, "previous", "pichla") -> {
-            mediaKey(context, KeyEvent.KEYCODE_MEDIA_PREVIOUS)
-            "Pichla."
-        }
+        isPause -> pauseControl(context)
+        has(text, "next", "agla", "skip") -> skipControl(context, true)
+        has(text, "previous", "pichla", "pichhla", "pichle", "pichhle", "peeche wala") ->
+            skipControl(context, false)
         openWords -> openApp(context, text)
-        has(text, "play", "music", "gaana", "song", "chalao") -> playSong(context, text)
+        has(text, "play", "music", "gaana", "gana", "song", "chalao") -> playSong(context, text)
         has(text, "volume up", "volume badhao", "awaaz badhao", "louder") -> {
             volume(context, true)
             "Theek hai."
@@ -57,10 +64,71 @@ fun handleCommand(context: Context, raw: String): String {
     }
 }
 
+private fun isMusicPlaying(context: Context): Boolean {
+    val am = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+    return am.isMusicActive
+}
+
 private fun mediaKey(context: Context, code: Int) {
     val am = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
     am.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code))
     am.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code))
+}
+
+private fun launchAudiomack(context: Context): Boolean {
+    val i = context.packageManager.getLaunchIntentForPackage(AUDIOMACK) ?: return false
+    i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    context.startActivity(i)
+    return true
+}
+
+private fun playControl(context: Context): String {
+    if (isMusicPlaying(context)) return "Music pehle se chal raha hai."
+    val app = context.applicationContext
+    val launched = launchAudiomack(context)
+    val handler = Handler(Looper.getMainLooper())
+    handler.postDelayed({
+        mediaKey(app, KeyEvent.KEYCODE_MEDIA_PLAY)
+    }, if (launched) 1800L else 0L)
+    handler.postDelayed({
+        if (!isMusicPlaying(app)) {
+            Toast.makeText(
+                app,
+                "Music shuru nahi hua. Audiomack mein koi gaana khud chalao, phir main control karunga.",
+                Toast.LENGTH_LONG
+            ).show()
+        }
+    }, if (launched) 4500L else 2500L)
+    return if (launched) {
+        "Audiomack khol raha hoon. Play ka signal bhej raha hoon."
+    } else {
+        "Play ka signal bheja."
+    }
+}
+
+private fun pauseControl(context: Context): String {
+    if (!isMusicPlaying(context)) return "Abhi koi music chal nahi raha."
+    mediaKey(context, KeyEvent.KEYCODE_MEDIA_PAUSE)
+    val app = context.applicationContext
+    Handler(Looper.getMainLooper()).postDelayed({
+        if (isMusicPlaying(app)) {
+            Toast.makeText(
+                app,
+                "Music ruka nahi. Audiomack se khud pause karo.",
+                Toast.LENGTH_LONG
+            ).show()
+        }
+    }, 1500L)
+    return "Pause ka signal bheja."
+}
+
+private fun skipControl(context: Context, next: Boolean): String {
+    if (!isMusicPlaying(context)) return "Pehle koi gaana chalao. Abhi kuch chal nahi raha."
+    mediaKey(
+        context,
+        if (next) KeyEvent.KEYCODE_MEDIA_NEXT else KeyEvent.KEYCODE_MEDIA_PREVIOUS
+    )
+    return if (next) "Agla gaana lagane ka signal bheja." else "Pichla gaana lagane ka signal bheja."
 }
 
 private fun volume(context: Context, up: Boolean) {
@@ -232,22 +300,13 @@ private fun instagramMessage(context: Context, text: String): String {
     return "Message copy kar diya. Instagram mein chat kholkar paste karo aur bhejo."
 }
 
-private fun openYoutubeSearch(context: Context, q: String) {
-    val i = Intent(
-        Intent.ACTION_VIEW,
-        Uri.parse("https://www.youtube.com/results?search_query=" + Uri.encode(q))
-    )
-    i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-    context.startActivity(i)
-}
-
 private fun openAudiomack(context: Context, q: String): String {
     val url = "https://audiomack.com/search?q=" + Uri.encode(q)
     val i = Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     try {
-        i.setPackage("com.audiomack")
+        i.setPackage(AUDIOMACK)
         context.startActivity(i)
-        return "Audiomack mein $q dhoondh raha hoon. Gaana chunke dabao."
+        return "Audiomack mein $q dhoondh raha hoon. Gaana khud chunke dabao."
     } catch (e: Exception) {
         i.setPackage(null)
     }
@@ -257,49 +316,20 @@ private fun openAudiomack(context: Context, q: String): String {
     } catch (e: Exception) {
         // agle tareeke par jao
     }
-    val launch = context.packageManager.getLaunchIntentForPackage("com.audiomack")
-        ?: return "Audiomack nahi mila."
-    launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-    context.startActivity(launch)
-    return "Audiomack khol diya. Gaana khud search karo."
+    if (launchAudiomack(context)) {
+        return "Audiomack khol diya. $q khud search karo."
+    }
+    return "Audiomack nahi mila."
 }
 
 private fun playSong(context: Context, text: String): String {
-    val cleaned = text
-        .replace("on youtube", " ")
-        .replace("on spotify", " ")
-        .replace("on audiomack", " ")
     val q = stripWords(
-        cleaned,
+        text.replace("on audiomack", " "),
         listOf(
-            "play", "gaana", "song", "chalao", "chala", "laga", "lagao",
-            "karo", "music", "johan", "please", "youtube", "spotify", "audiomack"
+            "play", "gaana", "gana", "song", "chalao", "chala", "laga", "lagao",
+            "karo", "music", "johan", "please", "audiomack"
         )
     )
-    if (q.isEmpty()) {
-        mediaKey(context, KeyEvent.KEYCODE_MEDIA_PLAY)
-        return "Chala diya. Kuch na baje to pehle Audiomack kholo."
-    }
-    if (text.contains("youtube")) {
-        return try {
-            openYoutubeSearch(context, q)
-            "$q ko YouTube par dhoondh raha hoon."
-        } catch (e: Exception) {
-            "YouTube nahi khul paya."
-        }
-    }
-    if (text.contains("spotify")) {
-        return try {
-            val i = Intent(MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH)
-            i.putExtra(MediaStore.EXTRA_MEDIA_FOCUS, "vnd.android.cursor.item/*")
-            i.putExtra(SearchManager.QUERY, q)
-            i.setPackage("com.spotify.music")
-            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            context.startActivity(i)
-            "$q Spotify par chalane ki koshish kar raha hoon."
-        } catch (e: Exception) {
-            "Spotify nahi mila."
-        }
-    }
+    if (q.isEmpty()) return playControl(context)
     return openAudiomack(context, q)
 }
