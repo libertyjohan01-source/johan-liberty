@@ -29,7 +29,7 @@
         </intent>
     </queries>
     <application
-        android:label="Johan Liberty"
+        android:label="Doom"
         android:theme="@android:style/Theme.Material.NoActionBar">
         <activity android:name=".MainActivity" android:exported="true">
             <intent-filter>
@@ -57,7 +57,7 @@
             android:name=".JohanTile"
             android:exported="true"
             android:icon="@android:drawable/ic_btn_speak_now"
-            android:label="Johan"
+            android:label="Doom"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
             <intent-filter>
                 <action android:name="android.service.quicksettings.action.QS_TILE" />
@@ -67,7 +67,7 @@
             android:name=".ListenTile"
             android:exported="true"
             android:icon="@android:drawable/ic_btn_speak_now"
-            android:label="Hey Johan"
+            android:label="Naam se bulao"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
             <intent-filter>
                 <action android:name="android.service.quicksettings.action.QS_TILE" />
@@ -76,7 +76,7 @@
         <service
             android:name=".JohanNotifService"
             android:exported="true"
-            android:label="Johan Notifications"
+            android:label="Doom Notifications"
             android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
             <intent-filter>
                 <action android:name="android.service.notification.NotificationListenerService" />
