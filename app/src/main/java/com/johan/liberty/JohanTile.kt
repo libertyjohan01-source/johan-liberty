@@ -10,7 +10,7 @@ class JohanTile : TileService() {
     override fun onStartListening() {
         val tile = qsTile ?: return
         tile.state = Tile.STATE_ACTIVE
-        tile.label = "Johan"
+        tile.label = "Doom"
         tile.updateTile()
     }
 
