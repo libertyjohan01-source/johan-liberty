@@ -14,6 +14,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.PowerManager
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
@@ -22,7 +23,7 @@ import android.speech.tts.UtteranceProgressListener
 import android.widget.Toast
 import java.util.Locale
 
-// "Hey Johan" ke liye lagatar sunne wali service. Sirf tab kaam karti hai jab aap
+// "Doom" ke liye lagatar sunne wali service. Sirf tab kaam karti hai jab aap
 // tile se ya app se ise chalu karte ho. Notification mein "Band karo" button hai.
 // Bola hua kuch save ya bheja nahi jata.
 class JohanListenService : Service(), TextToSpeech.OnInitListener {
@@ -31,6 +32,7 @@ class JohanListenService : Service(), TextToSpeech.OnInitListener {
         const val ACTION_STOP = "com.johan.liberty.STOP_LISTEN"
         const val CHANNEL = "johan_listen"
         const val NOTIF_ID = 4242
+        private const val MAX_RUN_MS = 3 * 60 * 60 * 1000L
 
         @Volatile
         var running = false
@@ -42,10 +44,11 @@ class JohanListenService : Service(), TextToSpeech.OnInitListener {
     private var ttsReady = false
     private var useOnDevice = true
     private var awaitingUntil = 0L
+    private var wakeLock: PowerManager.WakeLock? = null
 
+    // Naam kaun se hain jo bulane par Johan jaagta hai (hey lagana zaroori nahi)
     private val wake = Regex(
-        "\\b(?:(?:hey|hi|ok|okay|hello)\\s+)?(?:johan|yohan|joan)\\b|" +
-            "\\b(?:hey|ok|okay|hello)\\s+(?:john|jo han|yo han)\\b"
+        "\\b(?:(?:hey|hi|ok|okay|hello)\\s+)?(?:doom|jarvis|jarvish|selfy|selfie)\\b"
     )
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -58,6 +61,18 @@ class JohanListenService : Service(), TextToSpeech.OnInitListener {
         if (!running) {
             startAsForeground()
             running = true
+            val pm = getSystemService(POWER_SERVICE) as PowerManager
+            val lock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "johan:listen")
+            lock.acquire(MAX_RUN_MS + 60000L)
+            wakeLock = lock
+            handler.postDelayed({
+                Toast.makeText(
+                    applicationContext,
+                    "3 ghante ho gaye, Doom sunna band kar raha hai.",
+                    Toast.LENGTH_LONG
+                ).show()
+                stopSelf()
+            }, MAX_RUN_MS)
             tts = TextToSpeech(this, this)
             handler.postDelayed({ listen() }, 800)
         }
@@ -67,7 +82,7 @@ class JohanListenService : Service(), TextToSpeech.OnInitListener {
     private fun startAsForeground() {
         val nm = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
         nm.createNotificationChannel(
-            NotificationChannel(CHANNEL, "Johan sun raha hai", NotificationManager.IMPORTANCE_LOW)
+            NotificationChannel(CHANNEL, "Doom sun raha hai", NotificationManager.IMPORTANCE_LOW)
         )
         val stopPi = PendingIntent.getService(
             this, 0,
@@ -80,8 +95,8 @@ class JohanListenService : Service(), TextToSpeech.OnInitListener {
             PendingIntent.FLAG_IMMUTABLE
         )
         val notif = Notification.Builder(this, CHANNEL)
-            .setContentTitle("Johan sun raha hai (mic chalu)")
-            .setContentText("'Hey Johan' bolo. Band karne ke liye Band karo dabao.")
+            .setContentTitle("Doom sun raha hai (mic chalu)")
+            .setContentText("Doom, Jarvis ya Selfy bolo. Band karne ke liye Band karo dabao.")
             .setSmallIcon(android.R.drawable.ic_btn_speak_now)
             .setOngoing(true)
             .setContentIntent(openPi)
@@ -175,7 +190,7 @@ class JohanListenService : Service(), TextToSpeech.OnInitListener {
         if (lowBattery()) {
             Toast.makeText(
                 applicationContext,
-                "Battery 15 percent se kam hai, Johan sunna band kar raha hai.",
+                "Battery 15 percent se kam hai, Doom sunna band kar raha hai.",
                 Toast.LENGTH_LONG
             ).show()
             stopSelf()
@@ -246,6 +261,8 @@ class JohanListenService : Service(), TextToSpeech.OnInitListener {
         recognizer?.destroy()
         tts?.stop()
         tts?.shutdown()
+        wakeLock?.let { if (it.isHeld) it.release() }
+        wakeLock = null
         stopForeground(STOP_FOREGROUND_REMOVE)
         super.onDestroy()
     }
