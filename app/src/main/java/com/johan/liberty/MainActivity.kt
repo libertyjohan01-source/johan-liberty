@@ -338,7 +338,7 @@ fun HomeScreen(
     ) {
         item {
             Column {
-                Text("JOHAN LIBERTY", color = Cyan, fontSize = 26.sp, fontWeight = FontWeight.Bold)
+                Text("DOOM", color = Cyan, fontSize = 26.sp, fontWeight = FontWeight.Bold)
                 Text(greeting, color = Color.White, fontSize = 15.sp)
             }
         }
@@ -348,7 +348,7 @@ fun HomeScreen(
                 modifier = Modifier.fillMaxWidth(),
                 colors = ButtonDefaults.buttonColors(containerColor = Cyan, contentColor = Navy)
             ) {
-                Text("Johan se bolo (mic)", fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                Text("Doom se bolo (mic)", fontSize = 16.sp, fontWeight = FontWeight.Bold)
             }
         }
         item {
@@ -474,7 +474,7 @@ fun VoiceSettingsScreen(
         ) {
             Text("Wapas")
         }
-        Text("Johan ki awaaz", color = Cyan, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+        Text("Doom ki awaaz", color = Cyan, fontSize = 24.sp, fontWeight = FontWeight.Bold)
         Section("Gehrai (pitch)", "Kam matlab zyada gehri awaaz. Abhi: ${"%.2f".format(pitch)}")
         Slider(
             value = pitch,
@@ -510,7 +510,7 @@ fun VoiceSettingsScreen(
             modifier = Modifier.fillMaxWidth(),
             colors = ButtonDefaults.buttonColors(containerColor = CardBg, contentColor = Color.White)
         ) {
-            Text("Test: Johan bolo")
+            Text("Test: Doom bolo")
         }
     }
 }
@@ -615,7 +615,7 @@ fun QuizScreen(onBack: () -> Unit) {
                 val verdict = remember(index, picked) {
                     if (picked == q.answer) correctLines.random() else wrongLines.random()
                 }
-                Section("Johan", verdict + "\n\n" + q.explain)
+                Section("Doom", verdict + "\n\n" + q.explain)
                 Button(
                     onClick = {
                         index++
