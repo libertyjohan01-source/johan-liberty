@@ -53,7 +53,13 @@ private fun isNo(text: String): Boolean {
 // ---------- main dispatcher ----------
 
 fun handleCommand(context: Context, raw: String): String {
-    val text = raw.lowercase(Locale.ROOT).replace("-", " ").trim()
+    val text = raw.lowercase(Locale.ROOT).replace("-", " ")
+        .replace(
+            Regex("\\b(?:(?:hey|hi|ok|okay|hello)\\s+)?(?:doom|jarvis|jarvish|selfy|selfie|johan)\\b"),
+            " "
+        )
+        .replace(Regex("\\s+"), " ")
+        .trim()
 
     val pending = Pending.action
     if (pending != null) {
