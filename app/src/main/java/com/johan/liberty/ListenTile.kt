@@ -9,7 +9,7 @@ import android.service.quicksettings.TileService
 class ListenTile : TileService() {
     override fun onStartListening() {
         val tile = qsTile ?: return
-        tile.label = "Hey Johan"
+        tile.label = "Naam se bulao"
         tile.state = if (JohanListenService.running) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
         tile.updateTile()
     }
